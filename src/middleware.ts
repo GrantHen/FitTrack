@@ -5,7 +5,7 @@ import { jwtVerify } from "jose";
 // Prisma/bcrypt do not). Page requests without a valid session are redirected
 // to /login. API requests are left to enforce auth themselves (returning 401),
 // so the client can handle them gracefully.
-const PUBLIC_PATHS = ["/login"];
+const PUBLIC_PATHS = ["/login", "/signup"];
 
 async function isValid(token: string | undefined): Promise<boolean> {
   if (!token) return false;
