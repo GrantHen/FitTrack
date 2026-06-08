@@ -73,7 +73,7 @@ export function VoiceInput({ mode, date, workouts = [], onSaved }: VoiceInputPro
   const [showConfirm, setShowConfirm] = useState(false);
   const [foodForm, setFoodForm] = useState<FoodForm | null>(null);
   const [workoutForm, setWorkoutForm] = useState<WorkoutForm | null>(null);
-  const recRef = useRef<ReturnType<SpeechRecognitionCtor> | null>(null);
+  const recRef = useRef<InstanceType<SpeechRecognitionCtor> | null>(null);
 
   const startListening = useCallback(() => {
     const API = getSpeechAPI();
