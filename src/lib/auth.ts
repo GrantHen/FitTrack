@@ -33,7 +33,7 @@ export async function createSession(userId: string) {
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: false, // HTTP-only VPS — set to true only when behind HTTPS
     sameSite: "lax",
     path: "/",
     maxAge: sessionDays * 24 * 60 * 60,

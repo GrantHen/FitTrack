@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
   const res = NextResponse.json({ id: user.id, email: user.email, name: user.name, macros });
   res.cookies.set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: false, // HTTP-only VPS — set to true only when behind HTTPS
     sameSite: "lax",
     path: "/",
     maxAge: sessionDays * 24 * 60 * 60,

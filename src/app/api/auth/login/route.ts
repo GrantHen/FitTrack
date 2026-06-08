@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
 
   if (!user) {
     console.log("[login] Invalid credentials for:", email);
-    return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+    return NextResponse.json({ error: "Invalid email or password" }, { status: 400 });
   }
 
   console.log("[login] Authenticated user:", user.id);
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
   const res = NextResponse.json({ id: user.id, email: user.email, name: user.name });
   res.cookies.set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: false, // HTTP-only VPS — set to true only when behind HTTPS
     sameSite: "lax",
     path: "/",
     maxAge: sessionDays * 24 * 60 * 60,
