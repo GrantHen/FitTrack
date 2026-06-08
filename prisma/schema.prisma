@@ -227,6 +227,12 @@ model UserProfile {
   userId          String   @unique
   birthDate       String?  // "YYYY-MM-DD" local — age derived at read time
   heightCm        Float?
+  startingWeightKg Float?  // weight at signup (for goal calculations)
+  sex             String?  // "male" | "female" — used for Mifflin-St Jeor BMR
+  activityLevel   String   @default("moderate")
+  // "sedentary" | "light" | "moderate" | "active" | "veryActive"
+  fitnessGoal     String   @default("maintain")
+  // "loseFat" | "loseAggressively" | "maintain" | "leanBulk" | "bulk"
   targetSleepMin  Int      @default(510) // 8.5 h — NSF recommendation for 18-25
   weightUnit      String   @default("lb") // "lb" | "kg"
   createdAt       DateTime @default(now())
