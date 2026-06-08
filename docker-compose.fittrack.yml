@@ -1,0 +1,36 @@
+version: "3.9"
+
+# ─── FitTrack — completely isolated from any other app on this host ───────────
+# Run with:  docker compose -f docker-compose.fittrack.yml up -d
+# Stop with: docker compose -f docker-compose.fittrack.yml down
+
+services:
+  fittrack:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fittrack
+    restart: unless-stopped
+    ports:
+      # Exposes the app on host port 3001.
+      # Access at: http://YOUR_VPS_IP:3001
+      # Change the left number if port 3001 is taken (e.g. "8080:3000").
+      - "3001:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: "file:/data/fittrack.db"
+      AUTH_SECRET: "${AUTH_SECRET}"
+      SESSION_DAYS: "${SESSION_DAYS:-30}"
+    volumes:
+      # Persistent SQLite database — survives container rebuilds
+      - fittrack_db:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/auth/me"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  fittrack_db:
+    name: fittrack_db

@@ -1,0 +1,302 @@
+// FitTrack — personal fitness & nutrition tracker
+// Database: SQLite (single file). Swap `provider` to "postgresql" later and the
+// same models work — just change DATABASE_URL and re-run migrations.
+//
+// Design notes for clean analytics:
+//  * Every per-day record carries a `date` string in "YYYY-MM-DD" LOCAL format.
+//    Grouping/filtering by day/week/month is then trivial and timezone-proof.
+//  * `loggedAt` keeps the precise timestamp for ordering within a day.
+//  * Raw entries (food, sets, water) are the source of truth. DailySummary is a
+//    derived cache, recomputed on writes, so history & charts stay fast.
+//  * Numeric fields stay numeric (never store "180g" as text) so they aggregate.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// User
+// ---------------------------------------------------------------------------
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  nutritionGoal   NutritionGoal?
+  foodEntries     FoodEntry[]
+  waterEntries    WaterEntry[]
+  dailyGoals      DailyGoal[]
+  goalCompletions GoalCompletion[]
+  workouts        Workout[]
+  bodyWeights     BodyWeightEntry[]
+  dailySummaries  DailySummary[]
+  sleepEntries    SleepEntry[]
+  profile         UserProfile?
+}
+
+// ---------------------------------------------------------------------------
+// Nutrition goals — the user's current daily targets.
+// One active target set per user (editable). Each DailySummary snapshots the
+// targets in effect that day, so changing goals never rewrites history.
+// ---------------------------------------------------------------------------
+model NutritionGoal {
+  id         String @id @default(cuid())
+  userId     String @unique
+  calories   Int    @default(2300)
+  protein    Int    @default(180) // grams
+  carbs      Int    @default(230) // grams
+  fat        Int    @default(70)  // grams
+  addedSugar Int    @default(35)  // grams (this is a "stay under" ceiling)
+  fiber      Int    @default(30)  // grams
+  water      Int    @default(3000) // ml (this is a "reach" target)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// Food entries — one row per logged item.
+// ---------------------------------------------------------------------------
+model FoodEntry {
+  id         String   @id @default(cuid())
+  userId     String
+  date       String // "YYYY-MM-DD" local
+  name       String
+  calories   Float    @default(0)
+  protein    Float    @default(0)
+  carbs      Float    @default(0)
+  fat        Float    @default(0)
+  addedSugar Float    @default(0)
+  fiber      Float    @default(0)
+  servingNotes String?
+  loggedAt   DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Water — small increment entries (e.g. +250ml). Daily total = sum for the day.
+// ---------------------------------------------------------------------------
+model WaterEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  date      String
+  amountMl  Int
+  loggedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Habits / daily goals. A DailyGoal is the *definition*; GoalCompletion is the
+// per-day check. Repeating goals (repeating=true) appear every day they're
+// active. One-time goals carry a specific `date`.
+// ---------------------------------------------------------------------------
+model DailyGoal {
+  id          String  @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  repeating   Boolean @default(true) // true = shows every day until archived
+  active      Boolean @default(true) // false = archived / turned off
+  date        String? // set only for one-time goals ("YYYY-MM-DD")
+  sortOrder   Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  completions GoalCompletion[]
+
+  @@index([userId, active])
+}
+
+model GoalCompletion {
+  id          String    @id @default(cuid())
+  goalId      String
+  userId      String
+  date        String // "YYYY-MM-DD" the goal was completed for
+  completed   Boolean   @default(true)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  goal DailyGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([goalId, date]) // one completion record per goal per day
+  @@index([userId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Lifting: Workout -> Exercise -> WorkoutSet
+// One workout per day is typical but multiple are allowed.
+// ---------------------------------------------------------------------------
+model Workout {
+  id        String   @id @default(cuid())
+  userId    String
+  date      String // "YYYY-MM-DD"
+  name      String? // e.g. "Push Day"
+  notes     String?
+  loggedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises Exercise[]
+
+  @@index([userId, date])
+}
+
+model Exercise {
+  id          String  @id @default(cuid())
+  workoutId   String
+  name        String
+  muscleGroup String? // optional tag for future "volume by muscle group" charts
+  notes       String?
+  sortOrder   Int     @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workout Workout      @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  sets    WorkoutSet[]
+
+  @@index([workoutId])
+}
+
+model WorkoutSet {
+  id         String   @id @default(cuid())
+  exerciseId String
+  setNumber  Int
+  reps       Int      @default(0)
+  weight     Float    @default(0) // stored in user's unit (see BodyWeightEntry note)
+  unit       String   @default("lb") // "lb" | "kg"
+  isWarmup   Boolean  @default(false)
+  completed  Boolean  @default(true)
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([exerciseId])
+}
+
+// ---------------------------------------------------------------------------
+// Body weight — at most one entry per day (upsert on [userId, date]).
+// ---------------------------------------------------------------------------
+model BodyWeightEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  date      String
+  weight    Float
+  unit      String   @default("lb")
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+}
+
+// ---------------------------------------------------------------------------
+// User profile — birthday, height, sleep goal, units preference.
+// One row per user. Created on first profile save.
+// ---------------------------------------------------------------------------
+model UserProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  birthDate       String?  // "YYYY-MM-DD" local — age derived at read time
+  heightCm        Float?
+  targetSleepMin  Int      @default(510) // 8.5 h — NSF recommendation for 18-25
+  weightUnit      String   @default("lb") // "lb" | "kg"
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// Sleep entries — one per night. `date` is the morning you woke up (YYYY-MM-DD)
+// so grouping by date is consistent with food/workout entries.
+//
+// Sleep debt model (Walker 2017 / Van Dongen 2003):
+//   daily_deficit_min = targetSleepMin - durationMin   (negative = surplus)
+//   14-day_debt = max(0, sum of last 14 daily_deficits)
+// Surplus nights within the window offset deficit nights (partial recovery).
+// ---------------------------------------------------------------------------
+model SleepEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  date        String   // "YYYY-MM-DD" — morning woken up
+  bedtime     String   // "HH:MM" 24-h local — time you got into bed
+  wakeTime    String   // "HH:MM" 24-h local
+  durationMin Int      // calculated from bedtime→wakeTime (may cross midnight)
+  quality     Int      @default(3) // 1 (terrible) … 5 (great) — subjective
+  notes       String?
+  loggedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date]) // one entry per morning
+  @@index([userId, date])
+}
+
+// ---------------------------------------------------------------------------
+// DailySummary — derived per-day rollup. Recomputed whenever food/water change.
+// Stores BOTH the day's totals AND the goal targets in effect, so charts and
+// history never need to recalculate or worry about goals changing later.
+// ---------------------------------------------------------------------------
+model DailySummary {
+  id     String @id @default(cuid())
+  userId String
+  date   String
+
+  totalCalories   Float @default(0)
+  totalProtein    Float @default(0)
+  totalCarbs      Float @default(0)
+  totalFat        Float @default(0)
+  totalAddedSugar Float @default(0)
+  totalFiber      Float @default(0)
+  totalWater      Int   @default(0)
+
+  goalCalories   Int @default(0)
+  goalProtein    Int @default(0)
+  goalCarbs      Int @default(0)
+  goalFat        Int @default(0)
+  goalAddedSugar Int @default(0)
+  goalFiber      Int @default(0)
+  goalWater      Int @default(0)
+
+  goalsCompleted Int    @default(0)
+  goalsTotal     Int    @default(0)
+  bodyWeight     Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}

@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---- Theme tokens. Dark by default; light auto when system prefers it. ---- */
+:root {
+  --bg: 9 11 16;          /* near-black navy */
+  --surface: 19 23 32;
+  --surface-2: 28 33 45;
+  --border: 38 44 58;
+  --text: 237 240 245;
+  --muted: 148 158 175;
+  --brand: 56 189 248;    /* sky-400 */
+  --brand-2: 52 211 153;  /* emerald-400 */
+
+  --good: 52 211 153;
+  --warn: 251 191 36;
+  --bad: 248 113 113;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: 245 247 250;
+    --surface: 255 255 255;
+    --surface-2: 240 243 247;
+    --border: 224 228 234;
+    --text: 17 24 39;
+    --muted: 100 112 130;
+  }
+}
+
+html,
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--text));
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, sans-serif;
+  /* Respect the iPhone safe areas (notch / home indicator). */
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Hide number input spinners for a cleaner mobile look. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Inputs that won't trigger iOS zoom (font-size >= 16px). */
+.field {
+  @apply w-full rounded-xl bg-surface-2 border border-border px-3.5 py-3 text-[16px]
+    text-text placeholder:text-muted outline-none focus:border-brand transition-colors;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3
+    text-[15px] font-semibold transition-colors active:scale-[0.98] select-none;
+}
+.btn-primary {
+  @apply btn bg-brand text-black;
+}
+.btn-ghost {
+  @apply btn bg-surface-2 text-text border border-border;
+}
+
+.card {
+  @apply rounded-2xl bg-surface border border-border p-4;
+}
+
+.label {
+  @apply text-xs font-medium text-muted mb-1.5 block;
+}
