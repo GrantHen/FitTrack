@@ -35,7 +35,8 @@ interface Form {
   // Step 2 — Body
   birthDate: string;
   sex: "male" | "female" | "";
-  heightCm: string;
+  heightFt: string;
+  heightIn: string;
   weight: string;
   weightUnit: "lb" | "kg";
   // Step 3 — Activity & goal
@@ -45,9 +46,16 @@ interface Form {
 
 const initial: Form = {
   name: "", email: "", password: "", confirmPassword: "",
-  birthDate: "", sex: "", heightCm: "", weight: "", weightUnit: "lb",
+  birthDate: "", sex: "", heightFt: "", heightIn: "0", weight: "", weightUnit: "lb",
   activityLevel: "moderate", fitnessGoal: "maintain",
 };
+
+function toHeightCm(ft: string, inches: string): number | null {
+  const f = parseFloat(ft);
+  const i = parseFloat(inches) || 0;
+  if (!f || f < 3 || f > 8) return null;
+  return Math.round(f * 30.48 + i * 2.54);
+}
 
 const STEPS = ["Account", "Body stats", "Goals"];
 
@@ -56,7 +64,7 @@ const STEPS = ["Account", "Body stats", "Goals"];
 function MacroPreview({ form }: { form: Form }) {
   const age = calcAge(form.birthDate);
   const wt = parseFloat(form.weight);
-  const ht = parseFloat(form.heightCm);
+  const ht = toHeightCm(form.heightFt, form.heightIn);
 
   if (!age || !wt || !ht || !form.sex) {
     return (
@@ -122,8 +130,8 @@ export default function SignupPage() {
       const age = calcAge(form.birthDate);
       if (!age || age < 13 || age > 100) return "Enter a valid birthday";
       if (!form.sex) return "Please select a biological sex";
-      if (!form.heightCm || Number(form.heightCm) < 100 || Number(form.heightCm) > 250)
-        return "Enter a valid height (100–250 cm)";
+      if (!form.heightFt || Number(form.heightFt) < 3 || Number(form.heightFt) > 8)
+        return "Enter a valid height";
       if (!form.weight || Number(form.weight) <= 0) return "Enter your weight";
     }
     return "";
@@ -146,7 +154,7 @@ export default function SignupPage() {
         password:      form.password,
         birthDate:     form.birthDate,
         sex:           form.sex || null,
-        heightCm:      form.heightCm ? Number(form.heightCm) : null,
+        heightCm:      toHeightCm(form.heightFt, form.heightIn),
         weightKg:      form.weight ? toKg(Number(form.weight), form.weightUnit) : null,
         weightUnit:    form.weightUnit,
         activityLevel: form.activityLevel,
@@ -234,7 +242,35 @@ export default function SignupPage() {
             </div>
           </div>
 
-          {field("Height (cm)", "heightCm", "number", "e.g. 180", { inputMode: "numeric" })}
+          <div>
+            <label className="label">Height</label>
+            <div className="flex gap-2">
+              <div className="flex-1 relative">
+                <input
+                  className="field pr-8"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="5"
+                  min="3" max="8"
+                  value={form.heightFt}
+                  onChange={(e) => set("heightFt", e.target.value)}
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted pointer-events-none">ft</span>
+              </div>
+              <div className="flex-1 relative">
+                <input
+                  className="field pr-8"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="0"
+                  min="0" max="11"
+                  value={form.heightIn}
+                  onChange={(e) => set("heightIn", e.target.value)}
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted pointer-events-none">in</span>
+              </div>
+            </div>
+          </div>
 
           <div>
             <label className="label">Weight</label>
