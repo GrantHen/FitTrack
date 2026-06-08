@@ -1,8 +1,9 @@
-import { NextRequest } from "next/server";
-import { handler, badRequest } from "@/lib/api";
-import { hashPassword, createSession } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
+import { hashPassword, makeSessionToken } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { calcMacros, ActivityLevel, FitnessGoal } from "@/lib/macros";
+
+const COOKIE = "fittrack_session";
 
 function calcAge(birthDate: string): number {
   const b = new Date(birthDate);
@@ -14,52 +15,76 @@ function calcAge(birthDate: string): number {
 }
 
 function suggestedSleepMin(age: number): number {
-  if (age < 18) return 570; // 9.5 h
-  if (age <= 25) return 510; // 8.5 h
-  return 450;               // 7.5 h
+  if (age < 18) return 570;
+  if (age <= 25) return 510;
+  return 450;
+}
+
+function err(message: string, status = 400) {
+  return NextResponse.json({ error: message }, { status });
 }
 
 export async function POST(req: NextRequest) {
-  return handler(async () => {
-    const body = await req.json().catch(() => ({}));
-    const { name, email, password, birthDate, heightCm, weightKg, weightUnit,
-            sex, activityLevel, fitnessGoal } = body;
+  console.log("[signup] POST received");
 
-    // ── Validation ────────────────────────────────────────────────────────────
-    if (!email || !password) return badRequest("Email and password are required");
-    if (password.length < 8) return badRequest("Password must be at least 8 characters");
-    if (!name?.trim()) return badRequest("Name is required");
+  let body: Record<string, any> = {};
+  try {
+    body = await req.json();
+  } catch {
+    return err("Invalid request body");
+  }
 
+  const { name, email, password, birthDate, heightCm, weightKg, weightUnit,
+          sex, activityLevel, fitnessGoal } = body;
+
+  // ── Validation ──────────────────────────────────────────────────────────────
+  if (!email || !password) return err("Email and password are required");
+  if (password.length < 8) return err("Password must be at least 8 characters");
+  if (!name?.trim()) return err("Name is required");
+
+  try {
     const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing) return badRequest("An account with that email already exists");
+    if (existing) return err("An account with that email already exists");
+  } catch (e) {
+    console.error("[signup] DB check failed:", e);
+    return err("Database error", 500);
+  }
 
-    // ── Create user ───────────────────────────────────────────────────────────
+  // ── Create user ─────────────────────────────────────────────────────────────
+  let user;
+  try {
     const passwordHash = await hashPassword(password);
-    const user = await prisma.user.create({
+    user = await prisma.user.create({
       data: { email, passwordHash, name: name.trim() },
     });
+    console.log("[signup] Created user:", user.id);
+  } catch (e) {
+    console.error("[signup] User create failed:", e);
+    return err("Failed to create account", 500);
+  }
 
-    // ── Calculate personalised goals ──────────────────────────────────────────
-    let macros = null;
-    const hasBodyData = weightKg && heightCm && birthDate && sex;
-
-    if (hasBodyData) {
+  // ── Calculate personalised goals ────────────────────────────────────────────
+  let macros = null;
+  if (weightKg && heightCm && birthDate && sex) {
+    try {
       const age = calcAge(birthDate);
       const wKg = Number(weightUnit === "lb" ? weightKg * 0.453592 : weightKg);
       macros = calcMacros(
-        wKg,
-        Number(heightCm),
-        age,
-        sex as "male" | "female",
+        wKg, Number(heightCm), age, sex as "male" | "female",
         (activityLevel ?? "moderate") as ActivityLevel,
-        (fitnessGoal ?? "maintain") as FitnessGoal
+        (fitnessGoal ?? "maintain") as FitnessGoal,
       );
+    } catch (e) {
+      console.error("[signup] calcMacros failed:", e);
+      // non-fatal — fall through to defaults
     }
+  }
 
-    // ── Create nutrition goals (personalised or sensible defaults) ────────────
+  // ── Nutrition goals ─────────────────────────────────────────────────────────
+  try {
     await prisma.nutritionGoal.create({
       data: {
-        userId: user.id,
+        userId:     user.id,
         calories:   macros?.calories   ?? 2200,
         protein:    macros?.protein    ?? 160,
         carbs:      macros?.carbs      ?? 220,
@@ -69,31 +94,51 @@ export async function POST(req: NextRequest) {
         water:      macros?.water      ?? 2500,
       },
     });
+  } catch (e) {
+    console.error("[signup] NutritionGoal create failed:", e);
+    return err("Failed to create nutrition goals", 500);
+  }
 
-    // ── Create profile ────────────────────────────────────────────────────────
+  // ── Profile ─────────────────────────────────────────────────────────────────
+  try {
     const age = birthDate ? calcAge(birthDate) : null;
     await prisma.userProfile.create({
       data: {
-        userId: user.id,
-        birthDate:        birthDate   ?? null,
-        heightCm:         heightCm    ? Number(heightCm)  : null,
-        startingWeightKg: weightKg    ? Number(weightUnit === "lb" ? weightKg * 0.453592 : weightKg) : null,
-        sex:              sex         ?? null,
-        activityLevel:    activityLevel ?? "moderate",
-        fitnessGoal:      fitnessGoal   ?? "maintain",
-        weightUnit:       weightUnit    ?? "lb",
-        targetSleepMin:   age !== null ? suggestedSleepMin(age) : 510,
+        userId:           user.id,
+        birthDate:        birthDate      ?? null,
+        heightCm:         heightCm       ? Number(heightCm) : null,
+        startingWeightKg: weightKg       ? Number(weightUnit === "lb" ? weightKg * 0.453592 : weightKg) : null,
+        sex:              sex            ?? null,
+        activityLevel:    activityLevel  ?? "moderate",
+        fitnessGoal:      fitnessGoal    ?? "maintain",
+        weightUnit:       weightUnit     ?? "lb",
+        targetSleepMin:   age !== null   ? suggestedSleepMin(age) : 510,
       },
     });
+  } catch (e) {
+    console.error("[signup] UserProfile create failed:", e);
+    return err("Failed to save profile", 500);
+  }
 
-    // ── Log them in immediately ───────────────────────────────────────────────
-    await createSession(user.id);
+  // ── Session cookie ───────────────────────────────────────────────────────────
+  let token: string;
+  try {
+    token = await makeSessionToken(user.id);
+  } catch (e) {
+    console.error("[signup] makeSessionToken failed:", e);
+    return err("Failed to create session", 500);
+  }
 
-    return {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      macros,
-    };
+  const sessionDays = Number(process.env.SESSION_DAYS ?? 30);
+  const res = NextResponse.json({ id: user.id, email: user.email, name: user.name, macros });
+  res.cookies.set(COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: sessionDays * 24 * 60 * 60,
   });
+
+  console.log("[signup] Success for:", user.email);
+  return res;
 }

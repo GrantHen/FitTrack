@@ -20,13 +20,16 @@ export async function verifyPassword(plain: string, hash: string) {
   return bcrypt.compare(plain, hash);
 }
 
-export async function createSession(userId: string) {
-  const token = await new SignJWT({ uid: userId })
+export async function makeSessionToken(userId: string): Promise<string> {
+  return new SignJWT({ uid: userId })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${sessionDays}d`)
     .sign(secret());
+}
 
+export async function createSession(userId: string) {
+  const token = await makeSessionToken(userId);
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
