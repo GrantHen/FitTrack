@@ -1,5 +1,6 @@
 # ─── Stage 1: deps ───────────────────────────────────────────────────────────
 FROM node:20-alpine AS deps
+RUN apk add --no-cache openssl
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
@@ -19,6 +20,7 @@ RUN npm run build
 
 # ─── Stage 3: runner ─────────────────────────────────────────────────────────
 FROM node:20-alpine AS runner
+RUN apk add --no-cache openssl
 WORKDIR /app
 
 ENV NODE_ENV=production
