@@ -66,6 +66,6 @@ export async function GET() {
     const avgDurationMin =
       logged.length > 0 ? Math.round(logged.reduce((s, d) => s + d.durationMin, 0) / logged.length) : 0;
 
-    return { debtMin, avgDurationMin, targetMin, entries: window };
+    return { debtMin, avgDurationMin, targetMin, entries: window, loggedCount: logged.length };
   });
 }

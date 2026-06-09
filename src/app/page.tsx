@@ -8,21 +8,98 @@ import { Page, ProgressRing, ProgressBar, Empty } from "@/components/ui";
 
 const round = (n: number) => Math.round(n);
 
+// 1 fl oz = 29.5735 ml
+const OZ_TO_ML = 29.5735;
+const WATER_OPTIONS = [
+  { label: "8 oz", ml: Math.round(8 * OZ_TO_ML) },
+  { label: "16 oz", ml: Math.round(16 * OZ_TO_ML) },
+  { label: "32 oz", ml: Math.round(32 * OZ_TO_ML) },
+];
+
+function mlToOz(ml: number) {
+  return (ml / OZ_TO_ML).toFixed(0);
+}
+
+// Monday of the current week as YYYY-MM-DD
+function thisMonday(): string {
+  const d = new Date();
+  const day = d.getDay(); // 0=Sun
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return d.toISOString().slice(0, 10);
+}
+
+// IF helpers
+function parseTime(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+function minutesUntilWindowEnd(endHHMM: string): number {
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const endMin = parseTime(endHHMM);
+  let diff = endMin - nowMin;
+  if (diff < 0) diff += 1440;
+  return diff;
+}
+function isInWindow(startHHMM: string, endHHMM: string): boolean {
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const s = parseTime(startHHMM);
+  const e = parseTime(endHHMM);
+  if (s <= e) return nowMin >= s && nowMin < e;
+  // crosses midnight
+  return nowMin >= s || nowMin < e;
+}
+function fmt12(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const period = h >= 12 ? "PM" : "AM";
+  return `${h % 12 || 12}:${m.toString().padStart(2, "0")} ${period}`;
+}
+function fmtCountdown(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 export default function TodayPage() {
   const [day, setDay] = useState<DayData | null>(null);
-  const [sleep, setSleep] = useState<SleepDebt | null>(null);
+  const [sleep, setSleep] = useState<(SleepDebt & { loggedCount?: number }) | null>(null);
+  const [profile, setProfile] = useState<any>(null);
+  const [weekWeight, setWeekWeight] = useState<number | null>(null);
+  const [weightInput, setWeightInput] = useState("");
+  const [savingWeight, setSavingWeight] = useState(false);
+  const [tick, setTick] = useState(0);
   const date = todayStr();
 
   const load = useCallback(() => {
     api.get<DayData>(`/api/day?date=${date}`).then(setDay).catch(() => {});
-    api.get<SleepDebt>("/api/sleep/debt").then(setSleep).catch(() => {});
+    api.get<SleepDebt & { loggedCount: number }>("/api/sleep/debt").then(setSleep).catch(() => {});
+    api.get<any>("/api/profile").then(setProfile).catch(() => {});
+    // Check for weight entry this week
+    api.get<any>(`/api/bodyweight?date=${thisMonday()}`).then((r) => setWeekWeight(r?.weight ?? null)).catch(() => {});
   }, [date]);
 
   useEffect(() => load(), [load]);
 
-  async function addWater() {
-    await api.post("/api/water", { amountMl: 250, date });
+  // Update IF countdown every minute
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  async function addWater(ml: number) {
+    await api.post("/api/water", { amountMl: ml, date });
     load();
+  }
+
+  async function saveWeight() {
+    if (!weightInput) return;
+    setSavingWeight(true);
+    await api.post("/api/bodyweight", { weight: Number(weightInput), unit: profile?.weightUnit ?? "lb", date: thisMonday() });
+    setWeekWeight(Number(weightInput));
+    setWeightInput("");
+    setSavingWeight(false);
   }
 
   if (!day) return <Page title="Today">{null}</Page>;
@@ -32,8 +109,43 @@ export default function TodayPage() {
   const cal = g?.calories ?? 0;
   const remaining = Math.max(0, cal - t.calories);
 
+  // IF state
+  const ifEnabled = profile?.ifEnabled;
+  const ifStart = profile?.ifStart ?? "12:00";
+  const ifEnd = profile?.ifEnd ?? "20:00";
+  const inWindow = ifEnabled ? isInWindow(ifStart, ifEnd) : false;
+  const minsLeft = ifEnabled && inWindow ? minutesUntilWindowEnd(ifEnd) : 0;
+
   return (
     <Page title="Today" right={<span className="text-sm text-muted">{prettyDate(date)}</span>}>
+
+      {/* Intermittent Fasting card */}
+      {ifEnabled && (
+        <section className="card mb-4">
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="text-sm font-semibold text-muted">Eating window</h2>
+            <span className="text-xs text-muted">{fmt12(ifStart)} – {fmt12(ifEnd)}</span>
+          </div>
+          {inWindow ? (
+            <>
+              <div className="text-lg font-bold text-green-400">Eating window open 🍽️</div>
+              <div className="text-xs text-muted mt-0.5">{fmtCountdown(minsLeft)} remaining</div>
+              <div className="mt-2 h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-green-400 transition-all"
+                  style={{ width: `${Math.min(100, (minsLeft / (parseTime(ifEnd) - parseTime(ifStart) + (parseTime(ifEnd) < parseTime(ifStart) ? 1440 : 0))) * 100)}%` }}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-lg font-bold text-muted">Fasting 🔒</div>
+              <div className="text-xs text-muted mt-0.5">Window opens at {fmt12(ifStart)}</div>
+            </>
+          )}
+        </section>
+      )}
+
       {/* Calorie hero ring */}
       <section className="card mb-4 flex flex-col items-center">
         <ProgressRing
@@ -73,14 +185,45 @@ export default function TodayPage() {
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-muted">Water</h2>
           <span className="text-sm">
-            {(day.water.total / 1000).toFixed(2)}L
-            <span className="text-muted"> / {(day.water.goal / 1000).toFixed(1)}L</span>
+            {mlToOz(day.water.total)} oz
+            <span className="text-muted"> / {mlToOz(day.water.goal)} oz</span>
           </span>
         </div>
         <ProgressBar value={day.water.total} goal={day.water.goal} />
-        <button onClick={addWater} className="btn-ghost mt-3 w-full">
-          + Add 250 ml
-        </button>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {WATER_OPTIONS.map((opt) => (
+            <button key={opt.label} onClick={() => addWater(opt.ml)} className="btn-ghost text-sm">
+              + {opt.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Weekly weigh-in */}
+      <section className="card mb-4">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-sm font-semibold text-muted">Weekly weigh-in</h2>
+          {weekWeight !== null && (
+            <span className="text-sm font-semibold">{weekWeight} {profile?.weightUnit ?? "lb"}</span>
+          )}
+        </div>
+        {weekWeight === null ? (
+          <div className="flex gap-2">
+            <input
+              className="field flex-1"
+              type="number"
+              inputMode="decimal"
+              placeholder={`Weight (${profile?.weightUnit ?? "lb"})`}
+              value={weightInput}
+              onChange={(e) => setWeightInput(e.target.value)}
+            />
+            <button className="btn-primary !px-4" disabled={savingWeight || !weightInput} onClick={saveWeight}>
+              {savingWeight ? "…" : "Log"}
+            </button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted">Logged for this week ✓ — update on your next Monday check-in.</p>
+        )}
       </section>
 
       {/* Goals */}
@@ -91,10 +234,7 @@ export default function TodayPage() {
             {day.goals.completed}/{day.goals.total} done
           </Link>
         </div>
-        <ProgressBar
-          value={day.goals.completed}
-          goal={day.goals.total || 1}
-        />
+        <ProgressBar value={day.goals.completed} goal={day.goals.total || 1} />
         {day.goals.total === 0 && <Empty>No goals yet — add some in the Goals tab.</Empty>}
       </section>
 
@@ -104,20 +244,24 @@ export default function TodayPage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-muted">Sleep debt (14 days)</h2>
-              {sleep.debtMin <= 0 ? (
+              {(sleep.loggedCount ?? 0) < 3 ? (
+                <div className="mt-0.5 text-sm text-muted">
+                  Log {3 - (sleep.loggedCount ?? 0)} more night{3 - (sleep.loggedCount ?? 0) !== 1 ? "s" : ""} to see your debt
+                </div>
+              ) : sleep.debtMin <= 0 ? (
                 <div className="mt-0.5 text-lg font-bold text-green-400">No debt ✓</div>
               ) : (
                 <div className="mt-0.5 text-lg font-bold" style={{ color: debtColor(sleep.debtMin) }}>
                   {fmtMins(sleep.debtMin)} behind
                 </div>
               )}
-              <div className="text-xs text-muted mt-0.5">
-                Avg {sleep.avgDurationMin > 0 ? fmtMins(sleep.avgDurationMin) : "—"} / night · target {fmtMins(sleep.targetMin)}
-              </div>
+              {(sleep.loggedCount ?? 0) >= 3 && (
+                <div className="text-xs text-muted mt-0.5">
+                  Avg {sleep.avgDurationMin > 0 ? fmtMins(sleep.avgDurationMin) : "—"} / night · target {fmtMins(sleep.targetMin)}
+                </div>
+              )}
             </div>
-            <Link href="/sleep" className="text-sm text-brand shrink-0 ml-3">
-              View →
-            </Link>
+            <Link href="/sleep" className="text-sm text-brand shrink-0 ml-3">View →</Link>
           </div>
         </section>
       )}
@@ -143,28 +287,15 @@ function debtColor(min: number) {
   return "#f87171";
 }
 
-function Macro({
-  name,
-  value,
-  goal,
-  unit,
-  mode = "reach",
-}: {
-  name: string;
-  value: number;
-  goal: number;
-  unit: string;
-  mode?: "reach" | "limit";
+function Macro({ name, value, goal, unit, mode = "reach" }: {
+  name: string; value: number; goal: number; unit: string; mode?: "reach" | "limit";
 }) {
   const pct = goal > 0 ? Math.round((value / goal) * 100) : 0;
   return (
     <div>
       <div className="mb-1 flex items-baseline justify-between text-sm">
         <span>{name}</span>
-        <span className="text-muted">
-          {Math.round(value)}/{goal}
-          {unit} · {pct}%
-        </span>
+        <span className="text-muted">{Math.round(value)}/{goal}{unit} · {pct}%</span>
       </div>
       <ProgressBar value={value} goal={goal} mode={mode} />
     </div>

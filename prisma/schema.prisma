@@ -235,6 +235,9 @@ model UserProfile {
   // "loseFat" | "loseAggressively" | "maintain" | "leanBulk" | "bulk"
   targetSleepMin  Int      @default(510) // 8.5 h — NSF recommendation for 18-25
   weightUnit      String   @default("lb") // "lb" | "kg"
+  ifEnabled       Boolean  @default(false) // intermittent fasting opt-in
+  ifStart         String?  // eating window open "HH:MM" 24-h local
+  ifEnd           String?  // eating window close "HH:MM" 24-h local
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

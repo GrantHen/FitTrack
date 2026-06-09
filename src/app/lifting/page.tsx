@@ -5,6 +5,7 @@ import { Workout, Exercise } from "@/lib/types";
 import { todayStr } from "@/lib/dates";
 import { Page, DateNav, Sheet, Empty } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
+import { searchExercises, ExerciseTemplate } from "@/lib/exercises";
 
 // Epley estimated 1-rep max.
 const e1rm = (w: number, reps: number) => (reps > 0 ? Math.round(w * (1 + reps / 30)) : w);
@@ -68,24 +69,33 @@ function WorkoutCard({
   onChange: () => void;
   onDelete: () => void;
 }) {
-  const [exName, setExName] = useState("");
-  const [muscle, setMuscle] = useState("");
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+  const results = searchExercises(query);
+  const totalVol = workout.exercises.reduce((a, ex) => a + volume(ex), 0);
 
-  async function addExercise() {
-    if (!exName.trim()) return;
+  async function pick(template: ExerciseTemplate) {
     await api.post("/api/exercises", {
       workoutId: workout.id,
-      name: exName,
-      muscleGroup: muscle || null,
+      name: template.name,
+      muscleGroup: template.muscle,
     });
-    setExName("");
-    setMuscle("");
+    setQuery("");
     setAdding(false);
     onChange();
   }
 
-  const totalVol = workout.exercises.reduce((a, ex) => a + volume(ex), 0);
+  async function addCustom() {
+    if (!query.trim()) return;
+    await api.post("/api/exercises", {
+      workoutId: workout.id,
+      name: query.trim(),
+      muscleGroup: null,
+    });
+    setQuery("");
+    setAdding(false);
+    onChange();
+  }
 
   return (
     <section className="card">
@@ -109,21 +119,37 @@ function WorkoutCard({
         <div className="mt-3 space-y-2">
           <input
             className="field"
-            placeholder="Exercise name (e.g. Bench Press)"
-            value={exName}
-            onChange={(e) => setExName(e.target.value)}
+            placeholder="Search exercises or type custom name…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
             autoFocus
           />
-          <input
-            className="field"
-            placeholder="Muscle group (optional, e.g. Chest)"
-            value={muscle}
-            onChange={(e) => setMuscle(e.target.value)}
-          />
-          <div className="flex gap-2">
-            <button className="btn-primary flex-1" onClick={addExercise}>Add</button>
-            <button className="btn-ghost" onClick={() => setAdding(false)}>Cancel</button>
+
+          {/* Suggestions */}
+          <div className="max-h-48 overflow-y-auto rounded-xl border border-surface-2 divide-y divide-surface-2">
+            {results.slice(0, 8).map((t) => (
+              <button
+                key={t.name}
+                onClick={() => pick(t)}
+                className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-surface-2 transition-colors"
+              >
+                <span className="font-medium">{t.name}</span>
+                <span className="text-xs text-muted">{t.muscle}</span>
+              </button>
+            ))}
+            {query.trim() && !results.some((r) => r.name.toLowerCase() === query.toLowerCase()) && (
+              <button
+                onClick={addCustom}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-brand hover:bg-surface-2 transition-colors"
+              >
+                <span>+ Add &ldquo;{query.trim()}&rdquo; as custom exercise</span>
+              </button>
+            )}
           </div>
+
+          <button className="btn-ghost w-full" onClick={() => { setAdding(false); setQuery(""); }}>
+            Cancel
+          </button>
         </div>
       ) : (
         <button className="btn-ghost mt-3 w-full" onClick={() => setAdding(true)}>

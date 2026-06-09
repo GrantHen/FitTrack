@@ -340,7 +340,7 @@ function ScienceCard({ targetMin }: { targetMin: number }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function SleepPage() {
-  const [debt, setDebt] = useState<SleepDebt | null>(null);
+  const [debt, setDebt] = useState<(SleepDebt & { loggedCount?: number }) | null>(null);
   const [entries, setEntries] = useState<SleepEntry[]>([]);
   const [showLog, setShowLog] = useState(false);
   const [editing, setEditing] = useState<SleepEntry | null>(null);
@@ -370,23 +370,38 @@ export default function SleepPage() {
       <section className="card mb-4 flex flex-col items-center py-5">
         {debt ? (
           <>
-            <DebtGauge debtMin={debt.debtMin} targetMin={targetMin} />
-            <div className="mt-4 flex gap-6 text-center">
-              <div>
-                <div className="text-lg font-bold">{debt.avgDurationMin > 0 ? fmtMins(debt.avgDurationMin) : "—"}</div>
-                <div className="text-xs text-muted">Avg / night</div>
+            {(debt.loggedCount ?? 0) < 3 ? (
+              <div className="flex flex-col items-center gap-3 py-4 text-center">
+                <div className="text-4xl">🌙</div>
+                <p className="text-base font-semibold">Not enough data yet</p>
+                <p className="text-sm text-muted max-w-xs">
+                  Log at least <strong>{3 - (debt.loggedCount ?? 0)}</strong> more night{3 - (debt.loggedCount ?? 0) !== 1 ? "s" : ""} to see your 14-day sleep debt score.
+                </p>
+                <p className="text-xs text-muted">
+                  {debt.loggedCount ?? 0}/3 nights logged so far
+                </p>
               </div>
-              <div>
-                <div className="text-lg font-bold">{fmtMins(targetMin)}</div>
-                <div className="text-xs text-muted">Your target</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold">
-                  {debt.entries.filter((e) => e.durationMin > 0).length}/14
+            ) : (
+              <>
+                <DebtGauge debtMin={debt.debtMin} targetMin={targetMin} />
+                <div className="mt-4 flex gap-6 text-center">
+                  <div>
+                    <div className="text-lg font-bold">{debt.avgDurationMin > 0 ? fmtMins(debt.avgDurationMin) : "—"}</div>
+                    <div className="text-xs text-muted">Avg / night</div>
+                  </div>
+                  <div>
+                    <div className="text-lg font-bold">{fmtMins(targetMin)}</div>
+                    <div className="text-xs text-muted">Your target</div>
+                  </div>
+                  <div>
+                    <div className="text-lg font-bold">
+                      {debt.entries.filter((e) => e.durationMin > 0).length}/14
+                    </div>
+                    <div className="text-xs text-muted">Nights logged</div>
+                  </div>
                 </div>
-                <div className="text-xs text-muted">Nights logged</div>
-              </div>
-            </div>
+              </>
+            )}
           </>
         ) : (
           <div className="py-8 text-muted text-sm">Loading…</div>

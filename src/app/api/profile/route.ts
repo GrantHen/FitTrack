@@ -31,6 +31,9 @@ export async function GET() {
       heightCm: profile?.heightCm ?? null,
       targetSleepMin: profile?.targetSleepMin ?? 510,
       weightUnit: profile?.weightUnit ?? "lb",
+      ifEnabled: profile?.ifEnabled ?? false,
+      ifStart: profile?.ifStart ?? "12:00",
+      ifEnd: profile?.ifEnd ?? "20:00",
       ageYears,
       suggestedSleepMin: ageYears != null ? suggestedSleepMin(ageYears) : 510,
     };
@@ -51,6 +54,12 @@ export async function PUT(req: NextRequest) {
       data.targetSleepMin = Math.max(240, Math.min(720, Number(body.targetSleepMin)));
     if (body.weightUnit != null)
       data.weightUnit = body.weightUnit === "kg" ? "kg" : "lb";
+    if (body.ifEnabled != null)
+      data.ifEnabled = Boolean(body.ifEnabled);
+    if (body.ifStart != null)
+      data.ifStart = String(body.ifStart);
+    if (body.ifEnd != null)
+      data.ifEnd = String(body.ifEnd);
 
     const profile = await prisma.userProfile.upsert({
       where: { userId: uid },
@@ -64,6 +73,9 @@ export async function PUT(req: NextRequest) {
       heightCm: profile.heightCm,
       targetSleepMin: profile.targetSleepMin,
       weightUnit: profile.weightUnit,
+      ifEnabled: profile.ifEnabled,
+      ifStart: profile.ifStart ?? "12:00",
+      ifEnd: profile.ifEnd ?? "20:00",
       ageYears,
       suggestedSleepMin: ageYears != null ? suggestedSleepMin(ageYears) : 510,
     };
