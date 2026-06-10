@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
-import type { BrowserMultiFormatReader as BrowserMultiFormatReaderType } from "@zxing/browser";
+
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -65,7 +65,7 @@ function BarcodeMode({
 }) {
   const videoRef  = useRef<HTMLVideoElement>(null);
   // ZXing reader ref — used to stop scanning when done
-  const zxingRef  = useRef<BrowserMultiFormatReaderType | null>(null);
+  const zxingStopRef = useRef<(() => void) | null>(null);
   // Native path cleanup
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef    = useRef<number>(0);
@@ -142,13 +142,11 @@ function BarcodeMode({
     hints.set(DecodeHintType.TRY_HARDER, true);
 
     const reader = new BrowserMultiFormatReader(hints);
-    zxingRef.current = reader;
 
     setStatus("scanning");
 
-    // decodeFromVideoDevice handles getUserMedia + canvas decode loop internally.
-    // deviceId=undefined → ZXing picks the rear camera automatically.
-    await reader.decodeFromVideoDevice(
+    // decodeFromVideoDevice returns IScannerControls with a stop() method.
+    const controls = await reader.decodeFromVideoDevice(
       undefined,
       videoRef.current!,
       (result, err) => {
@@ -158,15 +156,16 @@ function BarcodeMode({
           setStatus("found");
           lookup(result.getText());
         }
-        // err is normal when no barcode in frame — ignore
+        // err fires every frame with no barcode — normal, ignore
       }
     );
+    zxingStopRef.current = () => controls.stop();
   }
 
   function stopAll() {
     cancelAnimationFrame(rafRef.current);
     streamRef.current?.getTracks().forEach((t) => t.stop());
-    zxingRef.current?.reset();
+    zxingStopRef.current?.();
   }
 
   async function lookup(code: string) {
