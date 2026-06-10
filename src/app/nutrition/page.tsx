@@ -5,6 +5,7 @@ import { DayData, FoodEntry, NutritionGoals } from "@/lib/types";
 import { todayStr } from "@/lib/dates";
 import { Page, DateNav, ProgressBar, Sheet, Empty } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
+import { FoodLookup } from "@/components/FoodLookup";
 
 const MACROS = [
   { key: "calories", label: "Calories", unit: "kcal" },
@@ -31,6 +32,7 @@ export default function NutritionPage() {
   const [date, setDate] = useState(todayStr());
   const [day, setDay] = useState<DayData | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [showLookup, setShowLookup] = useState(false);
   const [showGoals, setShowGoals] = useState(false);
   const [editing, setEditing] = useState<FoodEntry | null>(null);
 
@@ -78,11 +80,22 @@ export default function NutritionPage() {
         </section>
       )}
 
-      <div className="mb-4 flex items-center gap-3">
-        <button onClick={() => setShowAdd(true)} className="btn-primary flex-1">
-          + Add food
-        </button>
-        <VoiceInput mode="food" date={date} onSaved={load} />
+      <div className="mb-4 space-y-2">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowLookup(true)}
+            className="btn-primary flex-1 py-3"
+          >
+            📷 Scan / Search
+          </button>
+          <button
+            onClick={() => setShowAdd(true)}
+            className="btn-ghost flex-1 py-3"
+          >
+            ✏️ Manual
+          </button>
+          <VoiceInput mode="food" date={date} onSaved={load} />
+        </div>
       </div>
 
       <section className="space-y-2">
@@ -104,7 +117,15 @@ export default function NutritionPage() {
         ))}
       </section>
 
-      {/* Add / edit food sheet */}
+      {/* Barcode / search / manual lookup sheet */}
+      <FoodLookup
+        open={showLookup}
+        date={date}
+        onClose={() => setShowLookup(false)}
+        onSaved={() => { setShowLookup(false); load(); }}
+      />
+
+      {/* Add / edit food sheet (existing manual entry, also used for edit) */}
       <FoodSheet
         open={showAdd || !!editing}
         editing={editing}
