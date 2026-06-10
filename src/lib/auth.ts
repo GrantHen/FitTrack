@@ -5,6 +5,8 @@ import { prisma } from "./db";
 
 const COOKIE = "fittrack_session";
 const sessionDays = Number(process.env.SESSION_DAYS ?? 30);
+// Set COOKIE_SECURE=true in .env.production once HTTPS is configured.
+const cookieSecure = process.env.COOKIE_SECURE === "true";
 
 function secret(): Uint8Array {
   const s = process.env.AUTH_SECRET;
@@ -33,7 +35,7 @@ export async function createSession(userId: string) {
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
-    secure: false, // HTTP-only VPS — set to true only when behind HTTPS
+    secure: cookieSecure,
     sameSite: "lax",
     path: "/",
     maxAge: sessionDays * 24 * 60 * 60,

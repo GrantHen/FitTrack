@@ -81,6 +81,16 @@ function BarcodeMode({
   }, []);
 
   async function startScanner() {
+    // Camera requires a secure context (HTTPS). navigator.mediaDevices is
+    // undefined on plain HTTP — even on home-screen PWAs.
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStatus("error");
+      setError(
+        "Camera requires HTTPS. The app is currently running over HTTP — ask your admin to enable SSL, then try again."
+      );
+      return;
+    }
+
     const useNative = "BarcodeDetector" in window;
     try {
       if (useNative) {

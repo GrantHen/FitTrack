@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { calcMacros, ActivityLevel, FitnessGoal } from "@/lib/macros";
 
 const COOKIE = "fittrack_session";
+const cookieSecure = process.env.COOKIE_SECURE === "true";
 
 function calcAge(birthDate: string): number {
   const b = new Date(birthDate);
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest) {
   const res = NextResponse.json({ id: user.id, email: user.email, name: user.name, macros });
   res.cookies.set(COOKIE, token, {
     httpOnly: true,
-    secure: false, // HTTP-only VPS — set to true only when behind HTTPS
+    secure: cookieSecure,
     sameSite: "lax",
     path: "/",
     maxAge: sessionDays * 24 * 60 * 60,

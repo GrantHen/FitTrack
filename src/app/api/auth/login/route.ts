@@ -3,6 +3,7 @@ import { authenticate, makeSessionToken } from "@/lib/auth";
 
 const COOKIE = "fittrack_session";
 const sessionDays = Number(process.env.SESSION_DAYS ?? 30);
+const cookieSecure = process.env.COOKIE_SECURE === "true";
 
 export async function POST(req: NextRequest) {
   console.log("[login] POST received");
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest) {
   const res = NextResponse.json({ id: user.id, email: user.email, name: user.name });
   res.cookies.set(COOKIE, token, {
     httpOnly: true,
-    secure: false, // HTTP-only VPS — set to true only when behind HTTPS
+    secure: cookieSecure,
     sameSite: "lax",
     path: "/",
     maxAge: sessionDays * 24 * 60 * 60,
