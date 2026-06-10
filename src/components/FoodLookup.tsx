@@ -1,17 +1,10 @@
 "use client";
-// FoodLookup — inline (no Sheet wrapper) food-add panel.
-// Parent controls which mode is active; this component renders the content.
-//
-// Modes:
-//   "scan"    — live camera + BarcodeDetector loop
-//   "search"  — USDA text search
-//   "manual"  — free-form entry form
-//
-// After a food is found via scan or search, the parent receives it via
-// onFound() and can open a confirm sheet to pick quantity.
+// FoodLookup — inline food-add panel.
+// Scan uses native BarcodeDetector on Chrome/Android, @zxing/browser on Safari/iOS.
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
+import type { BrowserMultiFormatReader as BrowserMultiFormatReaderType } from "@zxing/browser";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -57,6 +50,11 @@ export function FoodLookup({
 }
 
 // ─── Barcode (live scan) ────────────────────────────────────────────────────
+// Strategy:
+//   1. Native BarcodeDetector (Chrome / Android) — fast, no library needed.
+//   2. @zxing/browser BrowserMultiFormatReader (Safari / iOS / Firefox) —
+//      pure-JS ZXing decodes canvas frames from the camera stream.
+// Both paths share the same video element and lookup() function.
 
 function BarcodeMode({
   onFound,
@@ -65,84 +63,110 @@ function BarcodeMode({
   onFound: (f: FoundFood) => void;
   onCancel: () => void;
 }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef  = useRef<HTMLVideoElement>(null);
+  // ZXing reader ref — used to stop scanning when done
+  const zxingRef  = useRef<BrowserMultiFormatReaderType | null>(null);
+  // Native path cleanup
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef    = useRef<number>(0);
-  const doneRef   = useRef(false); // prevent double-fire
+  const doneRef   = useRef(false);
 
   const [status, setStatus] = useState<"starting" | "scanning" | "found" | "error">("starting");
   const [error,  setError]  = useState("");
 
-  // Detect API support upfront
-  const supported = typeof window !== "undefined" && "BarcodeDetector" in window;
-
   useEffect(() => {
-    if (!supported) {
-      setStatus("error");
-      setError("Barcode scanning isn't supported on this device/browser. Try Chrome on Android or iOS 17+.");
-      return;
-    }
-    startCamera();
-    return () => stopCamera();
+    startScanner();
+    return () => stopAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function startCamera() {
+  async function startScanner() {
+    const useNative = "BarcodeDetector" in window;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: "environment" },
-          width:  { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      });
-      streamRef.current = stream;
-      const vid = videoRef.current;
-      if (!vid) return;
-      vid.srcObject = stream;
-      vid.setAttribute("playsinline", "true");
-      await vid.play();
-      setStatus("scanning");
-      // @ts-ignore — BarcodeDetector is not in TS lib yet
-      const detector = new window.BarcodeDetector({
-        formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39"],
-      });
-      loop(detector);
+      if (useNative) {
+        await startNative();
+      } else {
+        await startZXing();
+      }
     } catch (e: any) {
       setStatus("error");
-      if (e?.name === "NotAllowedError" || e?.message?.includes("ermission")) {
-        setError("Camera permission denied. Please allow camera access and try again.");
+      if (e?.name === "NotAllowedError") {
+        setError("Camera permission denied. Go to Settings > Safari > Camera and allow access.");
       } else {
         setError("Could not open camera: " + (e?.message ?? "unknown error"));
       }
     }
   }
 
-  function stopCamera() {
-    cancelAnimationFrame(rafRef.current);
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+  // ── Native BarcodeDetector (Chrome/Android) ──────────────────────────────
+  async function startNative() {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    streamRef.current = stream;
+    const vid = videoRef.current!;
+    vid.srcObject = stream;
+    await vid.play();
+    setStatus("scanning");
+
+    // @ts-ignore
+    const detector = new window.BarcodeDetector({
+      formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39"],
+    });
+
+    function loop() {
+      if (doneRef.current) return;
+      if (vid.readyState < 2) { rafRef.current = requestAnimationFrame(loop); return; }
+      detector.detect(vid).then((codes: any[]) => {
+        if (codes.length && !doneRef.current) {
+          doneRef.current = true;
+          stopAll();
+          setStatus("found");
+          lookup(codes[0].rawValue);
+        } else {
+          rafRef.current = requestAnimationFrame(loop);
+        }
+      }).catch(() => { rafRef.current = requestAnimationFrame(loop); });
+    }
+    loop();
   }
 
-  function loop(detector: any) {
-    if (doneRef.current) return;
-    const vid = videoRef.current;
-    if (!vid || vid.readyState < 2) {
-      rafRef.current = requestAnimationFrame(() => loop(detector));
-      return;
-    }
-    detector.detect(vid).then((codes: any[]) => {
-      if (codes.length && !doneRef.current) {
-        doneRef.current = true;
-        stopCamera();
-        setStatus("found");
-        lookup(codes[0].rawValue);
-      } else {
-        rafRef.current = requestAnimationFrame(() => loop(detector));
+  // ── ZXing (Safari / iOS / Firefox) ──────────────────────────────────────
+  async function startZXing() {
+    // Dynamic import — keeps the 200 kB bundle out of the initial load
+    const { BrowserMultiFormatReader } = await import("@zxing/browser");
+    const { DecodeHintType }           = await import("@zxing/library");
+
+    const hints = new Map();
+    hints.set(DecodeHintType.TRY_HARDER, true);
+
+    const reader = new BrowserMultiFormatReader(hints);
+    zxingRef.current = reader;
+
+    setStatus("scanning");
+
+    // decodeFromVideoDevice handles getUserMedia + canvas decode loop internally.
+    // deviceId=undefined → ZXing picks the rear camera automatically.
+    await reader.decodeFromVideoDevice(
+      undefined,
+      videoRef.current!,
+      (result, err) => {
+        if (result && !doneRef.current) {
+          doneRef.current = true;
+          stopAll();
+          setStatus("found");
+          lookup(result.getText());
+        }
+        // err is normal when no barcode in frame — ignore
       }
-    }).catch(() => {
-      rafRef.current = requestAnimationFrame(() => loop(detector));
-    });
+    );
+  }
+
+  function stopAll() {
+    cancelAnimationFrame(rafRef.current);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    zxingRef.current?.reset();
   }
 
   async function lookup(code: string) {
@@ -152,35 +176,37 @@ function BarcodeMode({
     } catch (e: any) {
       doneRef.current = false;
       setStatus("error");
-      setError(e?.message?.includes("not found") || e?.status === 404
-        ? "Product not found in database. Try searching manually."
-        : "Could not look up product. Check your connection.");
+      setError(
+        e?.status === 404
+          ? "Product not found. Try searching by name instead."
+          : "Could not look up product — check your connection."
+      );
     }
   }
 
   return (
     <div className="space-y-3">
-      {/* Camera viewfinder */}
-      {supported && status !== "error" && (
+      {status !== "error" && (
         <div className="relative overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: "4/3" }}>
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video
             ref={videoRef}
             playsInline
             muted
             className="h-full w-full object-cover"
           />
-          {/* Scan overlay */}
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
+          {/* Viewfinder cutout */}
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div
               className="rounded-xl border-2 border-brand"
-              style={{ width: "70%", height: "30%", boxShadow: "0 0 0 9999px rgba(0,0,0,0.45)" }}
+              style={{ width: "72%", height: "28%", boxShadow: "0 0 0 9999px rgba(0,0,0,0.5)" }}
             />
           </div>
-          {/* Status label */}
+          {/* Status chip */}
           <div className="absolute bottom-3 left-0 right-0 flex justify-center">
             <span className="rounded-full bg-black/60 px-4 py-1.5 text-xs font-semibold text-white">
               {status === "starting" && "Starting camera…"}
-              {status === "scanning" && "Point at a barcode"}
+              {status === "scanning" && "Hold barcode inside the frame"}
               {status === "found"    && "Barcode detected — looking up…"}
             </span>
           </div>
@@ -188,13 +214,14 @@ function BarcodeMode({
       )}
 
       {status === "error" && (
-        <div className="rounded-2xl bg-surface-2 px-4 py-5 text-center space-y-1">
-          <p className="text-sm font-medium text-[rgb(var(--bad))]">Camera unavailable</p>
+        <div className="rounded-2xl bg-surface-2 px-4 py-5 text-center space-y-2">
+          <p className="text-sm font-medium">📷 Camera unavailable</p>
           <p className="text-xs text-muted">{error}</p>
+          <button className="btn-ghost mt-1" onClick={startScanner}>Try again</button>
         </div>
       )}
 
-      <button className="btn-ghost w-full" onClick={() => { stopCamera(); onCancel(); }}>
+      <button className="btn-ghost w-full" onClick={() => { stopAll(); onCancel(); }}>
         Cancel
       </button>
     </div>
