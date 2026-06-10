@@ -4,7 +4,7 @@ import { api } from "@/lib/client";
 import { Workout, Exercise } from "@/lib/types";
 import { todayStr } from "@/lib/dates";
 import { Page, DateNav, Sheet, Empty } from "@/components/ui";
-import { VoiceInput } from "@/components/VoiceInput";
+
 import { searchExercises, ExerciseTemplate } from "@/lib/exercises";
 
 // Epley estimated 1-rep max.
@@ -43,11 +43,7 @@ export default function LiftingPage() {
     >
       <DateNav date={date} onChange={setDate} />
 
-      <div className="mb-4 flex justify-center">
-        <VoiceInput mode="workout" date={date} workouts={workouts} onSaved={load} />
-      </div>
-
-      {workouts.length === 0 && <Empty>No workout logged. Start one above or use voice.</Empty>}
+      {workouts.length === 0 && <Empty>No workout logged. Tap + Workout to get started.</Empty>}
 
       <div className="space-y-4">
         {workouts.map((w) => (
