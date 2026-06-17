@@ -1,0 +1,9 @@
+# Don't send these to the Docker build context
+.git
+.gitignore
+node_modules
+.next
+*.md
+
+# Portfolio site — separate app, not part of FitTrack
+granthenderson.net/
