@@ -5,20 +5,21 @@ import { handler } from "@/lib/api";
 import { requireUserId } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
+export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handler(async () => {
+    const { id } = await params;
     const uid = await requireUserId();
     const { name, description, ingredients } = await req.json();
 
     // Verify ownership
-    const existing = await prisma.customMeal.findFirst({ where: { id: params.id, userId: uid } });
+    const existing = await prisma.customMeal.findFirst({ where: { id, userId: uid } });
     if (!existing) throw new Error("Not found");
 
     // Delete old ingredients and recreate (simpler than diffing)
-    await prisma.customMealIngredient.deleteMany({ where: { mealId: params.id } });
+    await prisma.customMealIngredient.deleteMany({ where: { mealId: id } });
 
     const meal = await prisma.customMeal.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         name: name?.trim() ?? existing.name,
         description: description?.trim() ?? null,
@@ -43,13 +44,14 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   });
 }
 
-export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handler(async () => {
+    const { id } = await params;
     const uid = await requireUserId();
-    const existing = await prisma.customMeal.findFirst({ where: { id: params.id, userId: uid } });
+    const existing = await prisma.customMeal.findFirst({ where: { id, userId: uid } });
     if (!existing) throw new Error("Not found");
 
-    await prisma.customMeal.delete({ where: { id: params.id } });
+    await prisma.customMeal.delete({ where: { id } });
     return { ok: true };
   });
 }

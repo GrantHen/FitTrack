@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Design tokens — hybrid theme.
+   Light: warm paper, ink text, deep green accent (editorial, calm).
+   Dark: near-black "workbench", mint accent (engineering, focused).
+--------------------------------------------------------------------------- */
+:root {
+  --bg: 250 249 246;
+  --surface: 255 255 255;
+  --edge: 228 225 216;
+  --ink: 26 25 21;
+  --muted: 92 89 79;
+  --faint: 150 146 134;
+  --accent: 15 118 90;
+  --accent-soft: 209 250 229;
+  --grid-line: rgba(26, 25, 21, 0.045);
+}
+
+.dark {
+  --bg: 12 13 12;
+  --surface: 20 22 20;
+  --edge: 42 45 42;
+  --ink: 235 235 229;
+  --muted: 158 158 148;
+  --faint: 108 108 100;
+  --accent: 82 222 164;
+  --accent-soft: 8 48 34;
+  --grid-line: rgba(235, 235, 229, 0.035);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-bg text-ink antialiased;
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.25);
+}
+
+/* Subtle blueprint grid behind the hero — drawn with CSS, costs nothing. */
+.hero-grid {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 30%, transparent 75%);
+}
+
+/* Mono section labels, e.g. "01 / projects" */
+.section-label {
+  @apply font-mono text-xs uppercase tracking-[0.2em] text-faint;
+}
+
+/* Accessible focus rings everywhere */
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Blinking terminal caret in the hero */
+@keyframes caret-blink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0; }
+}
+.caret {
+  animation: caret-blink 1.1s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .caret { animation: none; }
+}

@@ -5,15 +5,16 @@ import { handler } from "@/lib/api";
 import { requireUserId } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handler(async () => {
+    const { id } = await params;
     const uid = await requireUserId();
     const { date } = await req.json();
     if (!date) throw new Error("date is required");
 
     // Verify ownership and fetch ingredients
     const meal = await prisma.customMeal.findFirst({
-      where: { id: params.id, userId: uid },
+      where: { id, userId: uid },
       include: { ingredients: { orderBy: { sortOrder: "asc" } } },
     });
     if (!meal) throw new Error("Not found");
