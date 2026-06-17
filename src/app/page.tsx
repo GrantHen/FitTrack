@@ -10,14 +10,21 @@ const round = (n: number) => Math.round(n);
 
 // 1 fl oz = 29.5735 ml
 const OZ_TO_ML = 29.5735;
+const GLASS_ML = Math.round(8 * OZ_TO_ML);   // 8 oz glass = 237 ml
+const BOTTLE_ML = Math.round(16 * OZ_TO_ML); // 16 oz bottle = 473 ml
+
 const WATER_OPTIONS = [
-  { label: "8 oz", ml: Math.round(8 * OZ_TO_ML) },
-  { label: "16 oz", ml: Math.round(16 * OZ_TO_ML) },
-  { label: "32 oz", ml: Math.round(32 * OZ_TO_ML) },
+  { label: "1 glass", sub: "(8 oz)", ml: GLASS_ML, icon: "🥛" },
+  { label: "1 bottle", sub: "(16 oz)", ml: BOTTLE_ML, icon: "🍶" },
+  { label: "32 oz", sub: "(~1L)", ml: Math.round(32 * OZ_TO_ML), icon: "💧" },
 ];
 
 function mlToOz(ml: number) {
   return (ml / OZ_TO_ML).toFixed(0);
+}
+
+function glassCount(ml: number): number {
+  return Math.floor(ml / GLASS_ML);
 }
 
 // Monday of the current week as YYYY-MM-DD
@@ -190,10 +197,31 @@ export default function TodayPage() {
           </span>
         </div>
         <ProgressBar value={day.water.total} goal={day.water.goal} />
+
+        {/* Glass icons */}
+        {day.water.goal > 0 && (
+          <div className="mt-2 flex gap-1 flex-wrap">
+            {Array.from({ length: Math.round(day.water.goal / GLASS_ML) }).map((_, i) => (
+              <span
+                key={i}
+                className={`text-lg transition-opacity ${i < glassCount(day.water.total) ? "opacity-100" : "opacity-20"}`}
+              >
+                🥛
+              </span>
+            ))}
+          </div>
+        )}
+
         <div className="mt-3 grid grid-cols-3 gap-2">
           {WATER_OPTIONS.map((opt) => (
-            <button key={opt.label} onClick={() => addWater(opt.ml)} className="btn-ghost text-sm">
-              + {opt.label}
+            <button
+              key={opt.label}
+              onClick={() => addWater(opt.ml)}
+              className="flex flex-col items-center rounded-xl bg-surface-2 py-2.5 px-1 text-center active:bg-surface"
+            >
+              <span className="text-xl mb-0.5">{opt.icon}</span>
+              <span className="text-xs font-medium leading-tight">{opt.label}</span>
+              <span className="text-[10px] text-muted leading-tight">{opt.sub}</span>
             </button>
           ))}
         </div>
@@ -242,7 +270,7 @@ export default function TodayPage() {
       {sleep !== null && (
         <section className="card mb-4">
           <div className="flex items-center justify-between">
-            <div>
+            <div className="flex-1 min-w-0">
               <h2 className="text-sm font-semibold text-muted">Sleep debt (14 days)</h2>
               {(sleep.loggedCount ?? 0) < 3 ? (
                 <div className="mt-0.5 text-sm text-muted">
@@ -258,6 +286,11 @@ export default function TodayPage() {
               {(sleep.loggedCount ?? 0) >= 3 && (
                 <div className="text-xs text-muted mt-0.5">
                   Avg {sleep.avgDurationMin > 0 ? fmtMins(sleep.avgDurationMin) : "—"} / night · target {fmtMins(sleep.targetMin)}
+                </div>
+              )}
+              {(sleep as any).sparseData && (sleep.loggedCount ?? 0) >= 3 && (
+                <div className="text-xs text-yellow-400 mt-1">
+                  ⚠ Only {sleep.loggedCount} of 14 days logged — missing days filled with your average
                 </div>
               )}
             </div>

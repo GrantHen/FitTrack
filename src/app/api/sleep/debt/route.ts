@@ -11,10 +11,9 @@
 //     negative = surplus (this night more than offset the target)
 //   14_day_debt = max(0, Σ daily_deficit_min over the window)
 //
-// Surplus within the window can partially offset prior deficits (partial
-// recovery is real, but complete eradication of large debts takes longer).
-// Days with no logged entry count as 0 min slept (conservative — skip if
-// you want to ignore unlogged days; we count them to be honest).
+// Missing days: use the user's rolling average (from logged days in the window)
+//   instead of 0. This prevents sparse data from wildly inflating debt.
+//   Returns sparseData=true when fewer than 7 of 14 days are logged.
 
 import { handler } from "@/lib/api";
 import { requireUserId } from "@/lib/auth";
@@ -46,26 +45,47 @@ export async function GET() {
     // Build a map date → entry for quick lookup
     const byDate = new Map(entries.map((e) => [e.date, e]));
 
+    // Calculate rolling average from logged days — used to fill missing days
+    const loggedDurations = entries.map((e) => e.durationMin).filter((d) => d > 0);
+    const avgDurationMin =
+      loggedDurations.length > 0
+        ? Math.round(loggedDurations.reduce((s, d) => s + d, 0) / loggedDurations.length)
+        : targetMin; // if no data at all, assume target so debt doesn't inflate
+
     // Build the 14-day array (oldest → newest)
-    const window: { date: string; durationMin: number; quality: number; deficitMin: number }[] = [];
+    const window: {
+      date: string;
+      durationMin: number;
+      quality: number;
+      deficitMin: number;
+      estimated: boolean;
+    }[] = [];
+
     for (let i = WINDOW - 1; i >= 0; i--) {
       const date = daysAgoStr(i);
       const entry = byDate.get(date);
-      const durationMin = entry?.durationMin ?? 0;
+      const estimated = !entry;
+      // Use actual value or rolling average for missing days
+      const durationMin = entry?.durationMin ?? avgDurationMin;
       const quality = entry?.quality ?? 0;
-      const deficitMin = targetMin - durationMin; // positive = debt, negative = surplus
-      window.push({ date, durationMin, quality, deficitMin });
+      const deficitMin = targetMin - durationMin;
+      window.push({ date, durationMin, quality, deficitMin, estimated });
     }
 
     // Total rolling debt (clamped to 0 — you can't go "negative debt")
     const rawDebt = window.reduce((sum, d) => sum + d.deficitMin, 0);
     const debtMin = Math.max(0, rawDebt);
 
-    // Average over nights that were actually logged
-    const logged = window.filter((d) => d.durationMin > 0);
-    const avgDurationMin =
-      logged.length > 0 ? Math.round(logged.reduce((s, d) => s + d.durationMin, 0) / logged.length) : 0;
+    const loggedCount = entries.length;
+    const sparseData = loggedCount < 7; // warn if more than half the window is estimated
 
-    return { debtMin, avgDurationMin, targetMin, entries: window, loggedCount: logged.length };
+    return {
+      debtMin,
+      avgDurationMin: loggedDurations.length > 0 ? avgDurationMin : 0,
+      targetMin,
+      entries: window,
+      loggedCount,
+      sparseData,
+    };
   });
 }

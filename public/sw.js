@@ -1,19 +1,21 @@
-// FitTrack service worker — network-first for pages, cache shell as fallback.
-// Update detection: new SW installs but waits in "waiting" state until the
-// page posts SKIP_WAITING, then activates and the page reloads.
-const CACHE = "fittrack-v3";
+// FitTrack service worker
+const CACHE = "fittrack-v5";
 const SHELL = [
-  "/", "/nutrition", "/goals", "/lifting", "/sleep", "/profile", "/manifest.json",
+  "/",
+  "/nutrition",
+  "/lifting",
+  "/sleep",
+  "/profile",
+  "/manifest.json",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {})
   );
-  // Do NOT call skipWaiting() — stay in "waiting" so the app can show a banner.
+  // Stay in "waiting" — app banner will post SKIP_WAITING when user taps Refresh.
 });
 
-// The app posts this message when the user taps "Refresh" on the update banner.
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
 });
@@ -42,6 +44,8 @@ self.addEventListener("fetch", (event) => {
         caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(request).then((r) => r || caches.match("/")))
+      .catch(() =>
+        caches.match(request).then((r) => r || caches.match("/"))
+      )
   );
 });

@@ -1,5 +1,4 @@
-// Tiny fetch wrapper for client components. Throws on non-2xx so callers can
-// try/catch. Redirects to /login on 401.
+// Tiny fetch wrapper.
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -15,12 +14,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  get: <T>(url: string) => request<T>(url),
-  post: <T>(url: string, body?: unknown) =>
-    request<T>(url, { method: "POST", body: JSON.stringify(body ?? {}) }),
-  put: <T>(url: string, body?: unknown) =>
-    request<T>(url, { method: "PUT", body: JSON.stringify(body ?? {}) }),
-  patch: <T>(url: string, body?: unknown) =>
-    request<T>(url, { method: "PATCH", body: JSON.stringify(body ?? {}) }),
-  del: <T>(url: string) => request<T>(url, { method: "DELETE" }),
+  get:   <T>(url: string)                   => request<T>(url),
+  post:  <T>(url: string, body?: unknown)   => request<T>(url, { method: "POST",  body: JSON.stringify(body ?? {}) }),
+  put:   <T>(url: string, body?: unknown)   => request<T>(url, { method: "PUT",   body: JSON.stringify(body ?? {}) }),
+  patch: <T>(url: string, body?: unknown)   => request<T>(url, { method: "PATCH", body: JSON.stringify(body ?? {}) }),
+  del:   <T>(url: string)                   => request<T>(url, { method: "DELETE" }),
 };

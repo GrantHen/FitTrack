@@ -20,7 +20,7 @@ export function ServiceWorker() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
 
-    navigator.serviceWorker.register("/sw.js").then((reg) => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).then((reg) => {
       // Already a waiting SW when page loaded (e.g. user opened app after deploy)
       if (reg.waiting) setWaitingSW(reg.waiting);
 

@@ -41,6 +41,7 @@ model User {
   dailySummaries  DailySummary[]
   sleepEntries    SleepEntry[]
   profile         UserProfile?
+  customMeals     CustomMeal[]
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +271,43 @@ model SleepEntry {
 
   @@unique([userId, date]) // one entry per morning
   @@index([userId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Custom meals — user-defined meal presets (e.g. meal-prep meals).
+// A CustomMeal has multiple ingredients; logging it creates one FoodEntry per
+// ingredient (or one combined entry — handled in the API layer).
+// ---------------------------------------------------------------------------
+model CustomMeal {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredients CustomMealIngredient[]
+
+  @@index([userId])
+}
+
+model CustomMealIngredient {
+  id             String  @id @default(cuid())
+  mealId         String
+  name           String
+  calories       Float   @default(0)
+  protein        Float   @default(0)
+  carbs          Float   @default(0)
+  fat            Float   @default(0)
+  fiber          Float   @default(0)
+  addedSugar     Float   @default(0)
+  servingNotes   String?
+  sortOrder      Int     @default(0)
+
+  meal CustomMeal @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@index([mealId])
 }
 
 // ---------------------------------------------------------------------------

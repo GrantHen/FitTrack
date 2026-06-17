@@ -258,6 +258,14 @@ export default function ProfilePage() {
 
         <section className="card">
           <h2 className="mb-3 text-sm font-semibold text-muted uppercase tracking-wide">Account</h2>
+          {profile?.email === "grantscotthenderson@gmail.com" && (
+            <a
+              href="/admin"
+              className="btn-ghost w-full text-sm mb-2 block text-center"
+            >
+              🔧 Admin panel
+            </a>
+          )}
           <button
             className="btn-ghost w-full text-sm"
             onClick={async () => {

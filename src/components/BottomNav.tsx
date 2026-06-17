@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 const tabs = [
   { href: "/", label: "Today", icon: HomeIcon },
   { href: "/nutrition", label: "Nutrition", icon: AppleIcon },
-  { href: "/goals", label: "Goals", icon: CheckIcon },
   { href: "/lifting", label: "Lifting", icon: DumbbellIcon },
   { href: "/sleep", label: "Sleep", icon: MoonIcon },
+  { href: "/bodyweight", label: "Weight", icon: ScaleIcon },
   { href: "/profile", label: "Profile", icon: UserIcon },
 ];
 
@@ -83,6 +83,13 @@ function UserIcon({ active }: IconProps) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={stroke(active)} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+    </svg>
+  );
+}
+function ScaleIcon({ active }: IconProps) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={stroke(active)} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3v3M3 12h18M5.6 9l1.8 9H16.6l1.8-9" /><rect x="9" y="18" width="6" height="3" rx="1" />
     </svg>
   );
 }
